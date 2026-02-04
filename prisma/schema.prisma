@@ -1,0 +1,178 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  PARENT
+  ADMIN
+}
+
+enum Subject {
+  MATH
+  PHYSICS
+  CHEMISTRY
+  BIOLOGY
+  COMPUTER_SCIENCE
+  ENGLISH
+  HISTORY
+  GEOGRAPHY
+  ECONOMICS
+  OTHER
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum DoubtStatus {
+  OPEN
+  AI_ANSWERED
+  PEER_ANSWERED
+  RESOLVED
+  CLOSED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String
+  name          String
+  image         String?
+  role          Role      @default(STUDENT)
+  grade         Int?
+  school        String?
+  points        Int       @default(0)
+  
+  // Relations
+  doubts        Doubt[]   @relation("AuthorDoubts")
+  answers       Answer[]  @relation("AuthorAnswers")
+  upvotes       Upvote[]
+  badges        UserBadge[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Doubt {
+  id            String      @id @default(cuid())
+  title         String
+  description   String      @db.Text
+  subject       Subject
+  chapter       String?
+  topic         String?
+  difficulty    Difficulty  @default(MEDIUM)
+  images        String[]
+  code          String?     @db.Text
+  codeLanguage  String?
+  anonymous     Boolean     @default(false)
+  status        DoubtStatus @default(OPEN)
+  views         Int         @default(0)
+  
+  // Relations
+  author        User        @relation("AuthorDoubts", fields: [authorId], references: [id], onDelete: Cascade)
+  authorId      String
+  
+  aiAnswer      AIAnswer?
+  answers       Answer[]
+  tags          Tag[]
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  resolvedAt    DateTime?
+
+  @@index([authorId])
+  @@index([subject])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model AIAnswer {
+  id            String   @id @default(cuid())
+  content       String   @db.Text
+  steps         Json?    // Step-by-step breakdown
+  examples      Json?    // Practice problems
+  relatedTopics String[]
+  confidence    Float    @default(0.8)
+  helpful       Int      @default(0)
+  notHelpful    Int      @default(0)
+  model         String   @default("llama-3.3-70b-versatile")
+  
+  // Relations
+  doubt         Doubt    @relation(fields: [doubtId], references: [id], onDelete: Cascade)
+  doubtId       String   @unique
+  
+  createdAt     DateTime @default(now())
+}
+
+model Answer {
+  id            String   @id @default(cuid())
+  content       String   @db.Text
+  code          String?  @db.Text
+  images        String[]
+  verified      Boolean  @default(false)
+  accepted      Boolean  @default(false)
+  
+  // Relations
+  doubt         Doubt    @relation(fields: [doubtId], references: [id], onDelete: Cascade)
+  doubtId       String
+  author        User     @relation("AuthorAnswers", fields: [authorId], references: [id], onDelete: Cascade)
+  authorId      String
+  upvotes       Upvote[]
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([doubtId])
+  @@index([authorId])
+}
+
+model Upvote {
+  id        String   @id @default(cuid())
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  answer    Answer   @relation(fields: [answerId], references: [id], onDelete: Cascade)
+  answerId  String
+  
+  createdAt DateTime @default(now())
+
+  @@unique([userId, answerId])
+}
+
+model Badge {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  description String
+  icon        String
+  pointsRequired Int      @default(0)
+  
+  users       UserBadge[]
+}
+
+model UserBadge {
+  id        String   @id @default(cuid())
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  badge     Badge    @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  badgeId   String
+  
+  earnedAt  DateTime @default(now())
+
+  @@unique([userId, badgeId])
+}
+
+model Tag {
+  id      String  @id @default(cuid())
+  name    String  @unique
+  doubts  Doubt[]
+}
